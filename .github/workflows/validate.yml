@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the qualification parser on missing or inconsistent evidence
         run: node tests/qualification-parser.mjs
+      - name: Verify live E2E harness (dry-run, zero network calls)
+        run: node scripts/run-live-e2e.mjs
       - name: Verify n8n workflow blueprints, n8n 2.48+ schema fixes, and 30-case benchmark CSV
         run: |
           python3 - <<'PY'
@@ -26,6 +28,7 @@ jobs:
           assert w['connections']['HubSpot: Search Existing Contact']['main'][0][0]['node'] == 'Guard: Owned by Sales?', "Search must feed the owner gate"
           assert len(e['nodes']) == 2 and e['connections'], len(e['nodes'])
           assert '$vars' not in raw, "Community n8n does not support $vars"
+          assert "Search Existing Contact').first(" not in raw, "HubSpot nodes must use .item instead of .first()"
           assert any(n['type'] == 'n8n-nodes-base.code' for n in w['nodes']), "AI parser must be a real Code node"
           search = [n for n in w['nodes'] if n['name'] == 'HubSpot: Search Existing Contact'][0]
           assert search.get('alwaysOutputData') is True, "HubSpot search must set alwaysOutputData=true"

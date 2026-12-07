@@ -78,6 +78,21 @@ Test matrix: [`data/real-companies-benchmark.csv`](data/real-companies-benchmark
 
 ---
 
+## Live End-to-End Verification Harness (HubSpot + OpenAI / Gemini)
+
+[`scripts/run-live-e2e.mjs`](scripts/run-live-e2e.mjs) extracts the exact Normalize expressions, free-email gate, ICP rubric prompt, `<script>`/`<style>` HTML cleaner, safe-defaults parser, and confidence/tier routing rules directly from [`workflows/ai-inbound-lead-router.n8n.json`](workflows/ai-inbound-lead-router.n8n.json) and executes 5 end-to-end scenarios (new Tier 1 lead, repeat-submission first-touch UTM immutability, free-email short-circuit, non-request guard, prompt-injection guard):
+
+```bash
+# Dry-run (default, zero network calls)
+node scripts/run-live-e2e.mjs
+
+# Live run against a free HubSpot Developer CRM + gpt-4o-mini or gemini-2.5-flash
+cp .env.example .env   # add HUBSPOT_ACCESS_TOKEN + OPENAI_API_KEY (or GEMINI_API_KEY)
+node scripts/run-live-e2e.mjs --live --cleanup
+```
+
+The live run automatically ensures the 11 custom HubSpot contact properties exist, writes and reads back each contact to verify persisted UTM/routing fields, and saves a sanitized execution log to `data/live-e2e-run.json`.
+
 ## Quick Import & Walkthrough
 
 1. Open n8n (local via `npx n8n` or cloud) → **Workflows → Import from File** → import [`workflows/ai-inbound-lead-router.n8n.json`](workflows/ai-inbound-lead-router.n8n.json) and [`workflows/error-notifier.n8n.json`](workflows/error-notifier.n8n.json).
@@ -99,6 +114,8 @@ Test matrix: [`data/real-companies-benchmark.csv`](data/real-companies-benchmark
 | `docs/routing-benchmark.md` | What the workflow decided on the 30 cases and on 51 messages it had never seen |
 | `data/unseen-messages.csv` | 51 invented messages, English and Italian, half of them asking for nothing |
 | `docs/routing-verification.md` | 23 scenarios run in n8n 2.48.7 |
+| `scripts/run-live-e2e.mjs` | Live E2E test harness reading the workflow JSON directly (HubSpot v3 + OpenAI / Gemini; dry-run by default) |
+| `.env.example` | Environment template for running `scripts/run-live-e2e.mjs --live` |
 | `docs/index.html` | Interactive visual workflow explorer (GitHub Pages) |
 
 ## License

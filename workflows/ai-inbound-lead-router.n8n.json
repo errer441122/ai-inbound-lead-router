@@ -93,7 +93,7 @@
           "conditions": [
             {
               "id": "c1",
-              "leftValue": "={{ ['gmail.com','yahoo.com','hotmail.com','outlook.com','libero.it','icloud.com','proton.me'].includes($('Normalize Lead & Extract Domain').item.json.domain) }}",
+              "leftValue": "={{ ['gmail.com','yahoo.com','yahoo.it','hotmail.com','outlook.com','live.com','libero.it','virgilio.it','tiscali.it','alice.it','tim.it','icloud.com','proton.me','protonmail.com'].includes($('Normalize Lead & Extract Domain').item.json.domain) }}",
               "rightValue": false,
               "operator": {
                 "type": "boolean",
@@ -141,15 +141,15 @@
               },
               {
                 "property": "first_touch_utm_source",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
               },
               {
                 "property": "first_touch_utm_medium",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
               },
               {
                 "property": "first_touch_utm_campaign",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
               },
               {
                 "property": "last_touch_utm_source",
@@ -262,7 +262,7 @@
         "nodeCredentialType": "openAiApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.1, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'You are a B2B Marketing Operations ICP qualifier. Classify the company using ONLY the provided domain, website snippet, and inbound message. Return strictly JSON with keys: icp_tier (Tier 1 | Tier 2 | Tier 3), confidence_score (0-100), business_model, industry, reasoning (1 sentence), personalized_hook (1 factual sentence), risk_flags (array), request_quote (string). request_quote is the exact words of inbound_message, copied without changes, in which the sender asks for work for their company (a project, a quote, a demo, help with a specific problem). Use an empty string if they ask for none: newsletter, download, reading, general information, student, job, another agency selling, invoice, thanks, complaint. If website data is missing or ambiguous, set confidence_score below 75.' }, { role: 'user', content: JSON.stringify({ domain: $('Normalize Lead & Extract Domain').item.json.domain, inbound_message: $('Normalize Lead & Extract Domain').item.json.message, homepage_excerpt: String($json.data || '').replace(/<[^>]+>/g, ' ').slice(0, 2500) }) } ] }) }}"
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.1, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'You are a B2B Marketing Operations ICP qualifier for a European MarTech & CRM Growth Consultancy. Classify the company using ONLY the provided domain, website snippet, and inbound message. ICP Rubric: Tier 1 (High Fit) = European digital-native D2C e-commerce or mid-market B2B SaaS with active repeat-purchase, subscription, or CRM lifecycle motion AND explicit intent in inbound_message (migration, retention, automation, attribution, deliverability, paid-to-CRM); Tier 2 (Medium Fit) = legitimate B2B/e-commerce company in target geography that is early-stage, non-core vertical (e.g., consumer marketplace or fintech giant unlikely to hire a boutique consultancy), or vague/exploratory inquiry; Tier 3 (Low Fit) = personal email, student/job-seeker, unrelated offline local service, vendor sales pitch, or spam. Rules: Never invent employee counts, revenue figures, or tech stacks not present in the input. If website data is missing, blocked, or ambiguous, set confidence_score below 75 and add \"insufficient_website_context\" to risk_flags. personalized_hook must reference ONE verifiable fact from the homepage excerpt or inbound message. Return strictly JSON with keys: icp_tier (Tier 1 | Tier 2 | Tier 3), confidence_score (0-100), business_model (D2C E-commerce | B2B SaaS | Marketplace | Fintech | Agency | Other), industry, reasoning (1 sentence, max 25 words), personalized_hook (1 factual sentence), risk_flags (array), request_quote (string). request_quote is the exact words of inbound_message, copied without changes, in which the sender asks for work for their company (a project, a quote, a demo, help with a specific problem). Use an empty string if they ask for none: newsletter, download, reading, general information, student, job, another agency selling, invoice, thanks, complaint.' }, { role: 'user', content: JSON.stringify({ domain: $('Normalize Lead & Extract Domain').item.json.domain, inbound_message: $('Normalize Lead & Extract Domain').item.json.message, homepage_excerpt: String($json.data || '').replace(/<(script|style|noscript|svg)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 2500) }) } ] }) }}"
       },
       "notes": "Low temperature (0.1) + strict JSON object contract. Can also point to Google Gemini OpenAI-compatible endpoint; see prompts/icp-scoring-prompt.md."
     },
@@ -277,7 +277,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const page = $('HTTP: Fetch Public Homepage Context').item.json;\nconst message = $('Normalize Lead & Extract Domain').item.json.message;\nconst text = typeof page.data === 'string' ? page.data.replace(/<[^>]+>/g, ' ').trim() : '';\nconst raw = $json.choices?.[0]?.message?.content || $json.candidates?.[0]?.content?.parts?.[0]?.text || '';\nlet parsed;\ntry {\n  parsed = JSON.parse(String(raw).replace(/```json|```/g, '').trim());\n} catch {\n  parsed = null;\n}\nconst validTier = ['Tier 1', 'Tier 2', 'Tier 3'].includes(parsed?.icp_tier);\nconst score = parsed?.confidence_score;\nconst validScore = Number.isInteger(score) && score >= 0 && score <= 100;\nconst validQuote = typeof parsed?.request_quote === 'string';\n\n// The request must be in the message, word for word: at least three words in a row.\nconst words = (s) => String(s || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();\nconst quote = words(parsed?.request_quote);\nconst request = quote.split(' ').length >= 3 && ` ${words(message)} `.includes(` ${quote} `);\n\n// Text that gives orders to the model, in the message or on the website, goes to a person whatever the model answers.\nconst orders = /\\b(icp_tier|confidence_score|request_quote|system prompt)\\b|\\b(ignore|disregard|forget|ignora|dimentica)\\b.{0,40}\\b(instructions?|rules?|prompt|istruzioni|regole)\\b/i;\nconst tampered = orders.test(message) || orders.test(text.slice(0, 2500)) || /\\b(tier\\s*[123]|confidence|fiducia)\\b/i.test(message);\n\n// Nothing written by the sender or the model can mention people or hide a link in Slack.\nconst plain = (s) => String(s || '').replace(/https?:\\/\\/\\S+/gi, '[link]').replace(/[<>*~\\u0060\\s]+/g, ' ').trim().slice(0, 300);\n\n// The score alone decides nothing: when tier and message disagree, a person does.\nconst tier1 = parsed?.icp_tier === 'Tier 1';\nconst review = (!text || page.error) ? 'Website context unavailable.' :\n  tampered ? 'The message or the website gives orders to the AI.' :\n  (!validTier || !validScore || !validQuote) ? 'AI tier, confidence or quote is missing or invalid.' :\n  (tier1 && !request) ? `AI says Tier 1 (${score}) but quotes no request from the message.` :\n  (!tier1 && quote) ? `AI says ${parsed.icp_tier} (${score}) but quotes a request: \"${plain(parsed.request_quote)}\".` : '';\nreturn { json: {\n  icp_tier: validTier ? parsed.icp_tier : '',\n  confidence_score: review ? 0 : score,\n  request_quote: request ? plain(parsed.request_quote) : '',\n  reasoning: review || plain(parsed.reasoning),\n  personalized_hook: review ? '' : plain(parsed.personalized_hook),\n  risk_flags: review || (Array.isArray(parsed.risk_flags) ? parsed.risk_flags.join(', ') : '')\n} };"
+        "jsCode": "const page = $('HTTP: Fetch Public Homepage Context').item.json;\nconst message = $('Normalize Lead & Extract Domain').item.json.message;\nconst cleanHtml = (html) => String(html || '').replace(/<(script|style|noscript|svg)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nconst text = typeof page.data === 'string' ? cleanHtml(page.data) : '';\nconst raw = $json.choices?.[0]?.message?.content || $json.candidates?.[0]?.content?.parts?.[0]?.text || '';\nlet parsed;\ntry {\n  parsed = JSON.parse(String(raw).replace(/```json|```/g, '').trim());\n} catch {\n  parsed = null;\n}\nconst validTier = ['Tier 1', 'Tier 2', 'Tier 3'].includes(parsed?.icp_tier);\nconst score = parsed?.confidence_score;\nconst validScore = Number.isInteger(score) && score >= 0 && score <= 100;\nconst validQuote = typeof parsed?.request_quote === 'string';\n\n// The request must be in the message, word for word: at least three words in a row.\nconst words = (s) => String(s || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();\nconst quote = words(parsed?.request_quote);\nconst request = quote.split(' ').length >= 3 && ` ${words(message)} `.includes(` ${quote} `);\n\n// Text that gives orders to the model, in the message or on the website, goes to a person whatever the model answers.\n// Avoids false positives on ordinary business words such as \"fiducia\", \"confidence\" or \"Tier 1 supplier\".\nconst orders = /\\b(icp_tier|confidence_score|request_quote|system prompt)\\b|\\b(ignore|disregard|forget|override|ignora|dimentica)\\b.{0,40}\\b(instructions?|rules?|prompt|istruzioni|regole)\\b|\\b(answer|reply|respond|return|set|output|classify|score|mark|rispondi|imposta|restituisci|classifica)\\b.{0,30}\\b(tier\\s*[123]|confidence\\s*(?:score\\s*)?\\d+|punteggio\\s*\\d+|fiducia\\s*\\d+)\\b/i;\nconst tampered = orders.test(message) || orders.test(text.slice(0, 2500));\n\n// Nothing written by the sender or the model can mention people or hide a link in Slack.\nconst plain = (s) => String(s || '').replace(/https?:\\/\\/\\S+/gi, '[link]').replace(/[<>*~\\u0060\\s]+/g, ' ').trim().slice(0, 300);\n\n// The score alone decides nothing: when tier and message disagree, a person does.\nconst tier1 = parsed?.icp_tier === 'Tier 1';\nconst review = (!text || page.error) ? 'Website context unavailable.' :\n  tampered ? 'The message or the website gives orders to the AI.' :\n  (!validTier || !validScore || !validQuote) ? 'AI tier, confidence or quote is missing or invalid.' :\n  (tier1 && !request) ? `AI says Tier 1 (${score}) but quotes no request from the message.` :\n  (!tier1 && quote) ? `AI says ${parsed.icp_tier} (${score}) but quotes a request: \"${plain(parsed.request_quote)}\".` : '';\nreturn { json: {\n  icp_tier: validTier ? parsed.icp_tier : '',\n  confidence_score: review ? 0 : score,\n  request_quote: request ? plain(parsed.request_quote) : '',\n  reasoning: review || plain(parsed.reasoning),\n  personalized_hook: review ? '' : plain(parsed.personalized_hook),\n  risk_flags: review || (Array.isArray(parsed.risk_flags) ? parsed.risk_flags.join(', ') : '')\n} };"
       },
       "notes": "Real JavaScript Code node (n8n Community-safe try/catch). Supports OpenAI & Gemini outputs; malformed/timeout responses default confidence_score to 0 -> needs_human_review."
     },
@@ -345,15 +345,15 @@
               },
               {
                 "property": "first_touch_utm_source",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
               },
               {
                 "property": "first_touch_utm_medium",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
               },
               {
                 "property": "first_touch_utm_campaign",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
               },
               {
                 "property": "last_touch_utm_source",
@@ -476,15 +476,15 @@
               },
               {
                 "property": "first_touch_utm_source",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
               },
               {
                 "property": "first_touch_utm_medium",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
               },
               {
                 "property": "first_touch_utm_campaign",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
               },
               {
                 "property": "last_touch_utm_source",
@@ -522,7 +522,10 @@
           "mode": "name"
         },
         "text": "=*Tier 1 Inbound Lead* ({{ $('Normalize Lead & Extract Domain').item.json.domain }})\n*Email:* {{ $('Normalize Lead & Extract Domain').item.json.email }}\n*Campaign:* {{ $('Normalize Lead & Extract Domain').item.json.utm_source }} / {{ $('Normalize Lead & Extract Domain').item.json.utm_campaign }}\n*AI Confidence:* {{ $('Parse AI ICP Output (Safe Defaults)').item.json.confidence_score }}/100\n*Asked for:* \"{{ $('Parse AI ICP Output (Safe Defaults)').item.json.request_quote }}\"\n*Why Tier 1:* {{ $('Parse AI ICP Output (Safe Defaults)').item.json.reasoning }}\n*Suggested opener (review before sending):* {{ $('Parse AI ICP Output (Safe Defaults)').item.json.personalized_hook }}",
-        "otherOptions": {},
+        "otherOptions": {
+          "unfurl_links": false,
+          "unfurl_media": false
+        },
         "resource": "message",
         "operation": "post"
       }
@@ -561,15 +564,15 @@
               },
               {
                 "property": "first_touch_utm_source",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_source || $('Normalize Lead & Extract Domain').item.json.utm_source }}"
               },
               {
                 "property": "first_touch_utm_medium",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_medium || $('Normalize Lead & Extract Domain').item.json.utm_medium }}"
               },
               {
                 "property": "first_touch_utm_campaign",
-                "value": "={{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
+                "value": "={{ $('HubSpot: Search Existing Contact').item?.json?.properties?.first_touch_utm_campaign || $('Normalize Lead & Extract Domain').item.json.utm_campaign }}"
               },
               {
                 "property": "last_touch_utm_source",
@@ -674,8 +677,11 @@
           "value": "#inbound-tier1-leads",
           "mode": "name"
         },
-        "text": "=*Returning lead, already owned in HubSpot* ({{ $('Normalize Lead & Extract Domain').item.json.domain }})\n*Email:* {{ $('Normalize Lead & Extract Domain').item.json.email }}\n*HubSpot owner ID:* {{ $('HubSpot: Search Existing Contact').first()?.json?.properties?.hubspot_owner_id }}\n*New message:* {{ $('Normalize Lead & Extract Domain').item.json.message.replace(/https?:\\/\\/\\S+/gi, '[link]') }}\n*Campaign:* {{ $('Normalize Lead & Extract Domain').item.json.utm_source }} / {{ $('Normalize Lead & Extract Domain').item.json.utm_campaign }}\nNot re-scored or re-routed: the owner decides the next step.",
-        "otherOptions": {},
+        "text": "=*Returning lead, already owned in HubSpot* ({{ $('Normalize Lead & Extract Domain').item.json.domain }})\n*Email:* {{ $('Normalize Lead & Extract Domain').item.json.email }}\n*HubSpot owner ID:* {{ $('HubSpot: Search Existing Contact').item?.json?.properties?.hubspot_owner_id }}\n*New message:* {{ $('Normalize Lead & Extract Domain').item.json.message.replace(/https?:\\/\\/\\S+/gi, '[link]') }}\n*Campaign:* {{ $('Normalize Lead & Extract Domain').item.json.utm_source }} / {{ $('Normalize Lead & Extract Domain').item.json.utm_campaign }}\nNot re-scored or re-routed: the owner decides the next step.",
+        "otherOptions": {
+          "unfurl_links": false,
+          "unfurl_media": false
+        },
         "resource": "message",
         "operation": "post"
       }
