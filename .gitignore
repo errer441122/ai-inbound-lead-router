@@ -6,3 +6,5 @@ data/*.csv
 !data/unseen-2026-*.csv
 build/
 .env
+.env.*
+!.env.example

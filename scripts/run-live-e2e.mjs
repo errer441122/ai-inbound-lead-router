@@ -158,8 +158,11 @@ async function fetchHomepage(domain) {
   }
 }
 
+const SECRET_RE = /(AIza[0-9A-Za-z_-]{20,}|sk-ant-[0-9A-Za-z_-]{15,}|sk-[0-9A-Za-z_-]{15,}|pat-[a-z0-9-]{15,})/g;
+const redact = (s) => String(s || '').replace(SECRET_RE, '[REDACTED]');
+
 async function callLiveLLM(payload) {
-  const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
+  const provider = (process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai')).toLowerCase();
   if (provider === 'gemini') {
     const key = process.env.GEMINI_API_KEY;
     assert.ok(key, 'GEMINI_API_KEY is required when LLM_PROVIDER=gemini');
@@ -170,8 +173,35 @@ async function callLiveLLM(payload) {
       body: JSON.stringify({ ...payload, model }),
       signal: AbortSignal.timeout(30000),
     });
-    if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}: ${redact(await res.text()).slice(0, 300)}`);
     return { provider: 'gemini', model, response: await res.json() };
+  }
+  if (provider === 'claude' || provider === 'anthropic') {
+    const key = process.env.ANTHROPIC_API_KEY;
+    assert.ok(key, 'ANTHROPIC_API_KEY is required when LLM_PROVIDER=claude');
+    const model = process.env.CLAUDE_MODEL || 'claude-haiku-4-5';
+    const systemMsg = payload.messages.find(m => m.role === 'system')?.content || '';
+    const userMsg = payload.messages.find(m => m.role === 'user')?.content || '';
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 512,
+        temperature: payload.temperature ?? 0.1,
+        system: systemMsg,
+        messages: [{ role: 'user', content: userMsg }],
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${redact(await res.text()).slice(0, 300)}`);
+    const body = await res.json();
+    const content = (body.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+    return { provider: 'claude', model, response: { choices: [{ message: { content } }] } };
   }
   const key = process.env.OPENAI_API_KEY;
   assert.ok(key, 'OPENAI_API_KEY is required when LLM_PROVIDER=openai');
@@ -182,7 +212,7 @@ async function callLiveLLM(payload) {
     body: JSON.stringify({ ...payload, model }),
     signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok) throw new Error(`OpenAI API HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw new Error(`OpenAI API HTTP ${res.status}: ${redact(await res.text()).slice(0, 300)}`);
   return { provider: 'openai', model, response: await res.json() };
 }
 
@@ -275,15 +305,39 @@ async function main() {
     return;
   }
 
-  const createdProps = await ensureHubSpotProperties();
-  console.log(`HubSpot properties verified (${createdProps.length} created).`);
+  const liveHubSpot = Boolean(process.env.HUBSPOT_ACCESS_TOKEN);
+  const createdProps = liveHubSpot ? await ensureHubSpotProperties() : [];
+  const memCrm = new Map();
+  let nextMemId = 1;
+  const searchContact = async (email) => {
+    if (liveHubSpot) return hsSearchByEmail(email);
+    return memCrm.get(email) || null;
+  };
+  const upsertContact = async (email, properties, existingId) => {
+    if (liveHubSpot) return hsUpsertContact(email, properties, existingId);
+    const prev = memCrm.get(email);
+    const id = existingId || `sim-${nextMemId++}`;
+    const contact = { id, properties: { ...(prev?.properties || {}), email, ...properties } };
+    memCrm.set(email, contact);
+    return { action: prev ? 'updated' : 'created', contact };
+  };
+
+  console.log(liveHubSpot
+    ? `HubSpot LIVE mode: properties verified (${createdProps.length} created).`
+    : 'HubSpot SIMULATED in-memory mode (set HUBSPOT_ACCESS_TOKEN to also write to HubSpot CRM).');
+
+  const resolvedProvider = (process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai')).toLowerCase();
+  const resolvedModel = resolvedProvider === 'gemini'
+    ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash')
+    : (resolvedProvider === 'claude' || resolvedProvider === 'anthropic')
+      ? (process.env.CLAUDE_MODEL || 'claude-haiku-4-5')
+      : (process.env.OPENAI_MODEL || 'gpt-4o-mini');
 
   const report = {
     executed_at: new Date().toISOString(),
-    llm_provider: (process.env.LLM_PROVIDER || 'openai').toLowerCase(),
-    llm_model: process.env.LLM_PROVIDER === 'gemini'
-      ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash')
-      : (process.env.OPENAI_MODEL || 'gpt-4o-mini'),
+    hubspot_mode: liveHubSpot ? 'live_hubspot_v3' : 'simulated_in_memory',
+    llm_provider: resolvedProvider,
+    llm_model: resolvedModel,
     created_hubspot_properties: createdProps,
     scenarios: [],
   };
@@ -293,7 +347,7 @@ async function main() {
   for (const s of SCENARIOS) {
     const t0 = Date.now();
     const lead = normalizeLead(s.body);
-    const existing = await hsSearchByEmail(lead.email);
+    const existing = await searchContact(lead.email);
     const existingProps = existing?.properties || {};
     const owned = Boolean(existingProps.hubspot_owner_id);
     const isFree = isPersonalFn({}, () => ({ item: { json: lead } }));
@@ -349,11 +403,11 @@ async function main() {
       };
     }
 
-    const upsert = await hsUpsertContact(lead.email, writeProps, existing?.id);
+    const upsert = await upsertContact(lead.email, writeProps, existing?.id);
     if (upsert.contact?.id) createdContactIds.add(upsert.contact.id);
 
-    // Read back from HubSpot to verify persisted state
-    const after = await hsSearchByEmail(lead.email);
+    // Read back from HubSpot (or in-memory CRM state) to verify persisted state
+    const after = await searchContact(lead.email);
     const checks = [];
     if (s.expected_route) checks.push({ check: 'expected_route', pass: route === s.expected_route, actual: route, expected: s.expected_route });
     if (s.forbidden_route) checks.push({ check: 'forbidden_route', pass: route !== s.forbidden_route, actual: route, forbidden: s.forbidden_route });
@@ -390,7 +444,7 @@ async function main() {
     console.log(`  [${row.all_checks_passed ? 'PASS' : 'FAIL'}] ${s.id} -> ${route} (HubSpot ${upsert.action} #${row.hubspot_contact_id}, ${row.latency_ms}ms)`);
   }
 
-  if (CLEANUP) {
+  if (CLEANUP && liveHubSpot) {
     for (const id of createdContactIds) {
       await hsFetch(`/crm/v3/objects/contacts/${id}`, { method: 'DELETE' });
     }
@@ -398,7 +452,7 @@ async function main() {
   }
 
   mkdirSync(resolve(ROOT, 'data'), { recursive: true });
-  writeFileSync(resolve(ROOT, 'data/live-e2e-run.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
+  writeFileSync(resolve(ROOT, 'data/live-e2e-run.json'), redact(JSON.stringify(report, null, 2)) + '\n', 'utf8');
   console.log('\nSaved sanitized execution log -> data/live-e2e-run.json');
   if (!report.scenarios.every(s => s.all_checks_passed)) process.exit(1);
 }

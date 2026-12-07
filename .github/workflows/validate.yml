@@ -45,7 +45,14 @@ jobs:
               assert p in props, f"Missing UTM property: {p}"
           rows = list(csv.DictReader(open('data/real-companies-benchmark.csv')))
           assert len(rows) == 30, len(rows)
+          import re
+          from pathlib import Path
+          secret_re = re.compile(r'(AIza[0-9A-Za-z_-]{20,}|sk-ant-[0-9A-Za-z_-]{15,}|sk-[0-9A-Za-z_-]{15,}|pat-[a-z0-9-]{15,})')
+          for p in Path('data').rglob('*'):
+              if p.is_file():
+                  assert not secret_re.search(p.read_text(encoding='utf-8', errors='ignore')), f'Secret pattern in {p}'
           PY
+          test ! -f .env
           test -f docs/field-ownership-matrix.md
           test -f docs/sop-inbound-lead-routing.md
           test -f prompts/icp-scoring-prompt.md
