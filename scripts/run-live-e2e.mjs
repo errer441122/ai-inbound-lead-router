@@ -167,14 +167,43 @@ async function callLiveLLM(payload) {
     const key = process.env.GEMINI_API_KEY;
     assert.ok(key, 'GEMINI_API_KEY is required when LLM_PROVIDER=gemini');
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    const systemMsg = payload.messages.find(m => m.role === 'system')?.content || '';
+    const userMsg = payload.messages.find(m => m.role === 'user')?.content || '';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ ...payload, model }),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemMsg }] },
+        contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+        generationConfig: {
+          temperature: payload.temperature ?? 0.1,
+          responseMimeType: 'application/json',
+        },
+      }),
       signal: AbortSignal.timeout(30000),
     });
     if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}: ${redact(await res.text()).slice(0, 300)}`);
     return { provider: 'gemini', model, response: await res.json() };
+  }
+  if (provider === 'ollama') {
+    const model = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
+    const baseUrl = process.env.OLLAMA_URL || 'http://127.0.0.1:11434/api/chat';
+    const res = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: payload.messages,
+        format: 'json',
+        stream: false,
+        think: false,
+        options: { temperature: payload.temperature ?? 0.1, seed: 42, num_ctx: 4096, num_predict: 384 },
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${redact(await res.text()).slice(0, 300)}`);
+    const body = await res.json();
+    return { provider: 'ollama', model, response: { choices: [{ message: { content: body.message?.content || '' } }] } };
   }
   if (provider === 'claude' || provider === 'anthropic') {
     const key = process.env.ANTHROPIC_API_KEY;
