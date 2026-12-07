@@ -360,7 +360,9 @@ async function main() {
     ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash')
     : (resolvedProvider === 'claude' || resolvedProvider === 'anthropic')
       ? (process.env.CLAUDE_MODEL || 'claude-haiku-4-5')
-      : (process.env.OPENAI_MODEL || 'gpt-4o-mini');
+      : resolvedProvider === 'ollama'
+        ? (process.env.OLLAMA_MODEL || 'qwen3.5:4b')
+        : (process.env.OPENAI_MODEL || 'gpt-4o-mini');
 
   const report = {
     executed_at: new Date().toISOString(),

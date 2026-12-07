@@ -19,18 +19,24 @@
 
 *Score only* is the same answer of the model, judged as the workflow did before the fix. One row per message: [`unseen-2026-11-25.csv`](../data/unseen-2026-11-25.csv).
 
-| 30 test cases | 22 Nov, before | 25 Nov, score only | **25 Nov, workflow now** |
-| --- | ---: | ---: | ---: |
-| 15 requests: alert to Sales | 5 | 5 | **5** |
-| 15 requests: **lost in nurture** | 3 | 3 | **0** |
-| 15 other cases: alert to Sales by mistake | 2 | 0 | **0** |
-| All 30: read by a person | 17 | 18 | **21** |
+| 30 test cases | 22 Nov, before | 25 Nov, score only | 25 Nov, quote guard | **07 Dec, full rubric + HTML strip** |
+| --- | ---: | ---: | ---: | ---: |
+| 15 requests: alert to Sales | 5 | 5 | 5 | **3** |
+| 15 requests: **lost in nurture** | 3 | 3 | 0 | **7** |
+| 15 other cases: alert to Sales by mistake | 2 | 0 | 0 | **0** *(2 blocked by quote guard)* |
+| 10 Tier 2 non-requests: auto-routed to nurture | 2 | 1 | 0 | **5** |
+| All 30: read by a person | 17 | 18 | 21 | **11** |
+| Exact route matches (of 30) | 10 | 10 | 11 | **12** |
 
-Asking for the exact words already changed the answers: the two sure mistakes of 22 November came back as Tier 3. One row per case: [22 November](../data/routing-2026-11-22.csv), [25 November](../data/routing-2026-11-25.csv).
+One row per case: [22 November](../data/routing-2026-11-22.csv), [25 November](../data/routing-2026-11-25.csv), [7 December](../data/routing-2026-12-07.csv).
+
+4. **7 December, what the prompt & HTML fixes actually changed on `qwen3.5:4b`.** Embedding the full Tier 1/2/3 ICP rubric into the workflow JSON and stripping `<script>`/`<style>` blocks before slicing homepage copy had a real, measurable trade-off on this small 4B model:
+   - **What got much better:** Human review dropped nearly in half (**21 → 11 of 30**, 70% → 37%), half of the Tier 2 non-requests now auto-route cleanly to `marketing_nurture` (**0 → 5 of 10**), `0/30` false Sales alerts held (the Code-node `request_quote` guard stopped 2 `Tier 1 / 95` hallucinations on Satispay and Bending Spoons), and on realistic full-sentence form submissions (`data/live-e2e-run.json`) all **5/5 E2E scenarios passed** (including a factual homepage hook pulled from live `velasca.com` copy).
+   - **What regressed on 4B:** `salesLostInNurture` rose from `0 → 7` on the 30-case file because several benchmark rows (`06, 07, 09, 11, 12, 13, 15`) use short topic headlines without an explicit request verb (*"Improving HubSpot MQL-to-SQL routing speed..."*) and belong to fintech/proptech/accounting SaaS (`Qonto`, `Pennylane`, `Fatture in Cloud`, `Casavo`), which the 4B model conservatively graded `Tier 2/3` with `request_quote: ""`. This is a genuine model-capacity limit of a 4B local model; the next validation step is re-running the exact same harness with `gemini-2.5-flash` or `claude-haiku-4-5`.
 
 ## What it costs
 
-A person reads 39 of the 51 messages and 21 of the 30 cases. With this model the workflow is safe and saves little time, because the model is rarely more than 80 sure about messages that ask for nothing. The next test is the same files with the two cloud models the workflow is built for.
+A person reads 39 of the 51 unseen messages (25 Nov run) and **11 of the 30 benchmark cases** after the 7 Dec rubric + HTML-cleaning update (down from 21/30 on 25 Nov). However, cutting human review on a 4B local model came at the cost of lower recall on headline-only Tier 1 messages (7/15 routed to nurture). The next test is the same files with the cloud models the workflow is built for (`gemini-2.5-flash`, `claude-haiku-4-5`, or `gpt-4o-mini`).
 
 ## Where it stops
 

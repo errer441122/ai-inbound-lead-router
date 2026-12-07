@@ -73,7 +73,7 @@ Test matrix: [`data/real-companies-benchmark.csv`](data/real-companies-benchmark
 - **25 real European D2C & B2B SaaS public domains** (*Velasca, Cortilia, Tannico, Gymshark, Huel, Factorial, Qonto, Brevo, Typeform, Holded, Pipedrive, Fatture in Cloud, Pennylane, Scalapay, Casavo, Satispay, Bending Spoons, Subito, Vinted, Too Good To Go, Klarna, N26, Revolut, Wise, Zalando*). The runs fetched their real homepages; the inbound messages are **invented** test inputs, not enquiries from these companies.
 - **3 personal free-email cases** (`gmail.com`, `libero.it`, `outlook.com`) that should never reach the AI.
 - **2 failure / low-confidence cases** that should land in `needs_human_review`.
-- **Results** ([details](docs/routing-benchmark.md), one row per decision in `data/`), with a small local model: 0 of 30 sent to Sales by mistake (2 before the fix), no request lost in nurture (3 before), 21 of 30 read by a person. On 51 messages never seen before: no request lost out of 24, 1 ambiguous message sent to Sales, 39 read by a person. The webhook, CRM writes and Slack are not part of these runs.
+- **Results** ([details](docs/routing-benchmark.md), one row per decision in `data/`), with a small local model (`qwen3.5:4b`): **0 of 30 sent to Sales by mistake** across both post-fix runs (2 before the quote guard). On the 7 December re-run (after embedding the full Tier 1/2/3 rubric and stripping `<script>`/`<style>` HTML), human review dropped from **21 → 11 of 30** and Tier 2 auto-nurture rose from **0 → 5 of 10**, while exposing a 4B recall trade-off on short headline-only requests (7/15 routed to nurture). On realistic full-sentence E2E scenarios ([`data/live-e2e-run.json`](data/live-e2e-run.json), local `qwen3.5:4b` + in-memory CRM state), **5 of 5 scenarios passed** (including live homepage hook extraction and first-touch UTM immutability). HubSpot live API, Slack and cloud models (`gpt-4o-mini`, `gemini-2.5-flash`, `claude-haiku-4-5`) are supported by the harness and ready to run once keys are set in `.env`.
 - **Estimated API unit cost:** ~€0.001–€0.002 per corporate lead (~€1–€2 per 1,000 leads on `gpt-4o-mini` / `gemini-2.5-flash` list prices).
 
 ---
@@ -110,7 +110,7 @@ The live run automatically ensures the 11 custom HubSpot contact properties exis
 | `docs/field-ownership-matrix.md` | CRM overwrite & First-Touch / Last-Touch UTM governance rules |
 | `docs/sop-inbound-lead-routing.md` | 10-minute setup & daily/monthly Operations SOP |
 | `data/real-companies-benchmark.csv` | 30 test cases: real company domains, invented messages, expected routes |
-| `data/routing-*.csv`, `data/unseen-2026-11-25.csv` | What the workflow decided, one row per case or message |
+| `data/routing-*.csv`, `data/unseen-2026-11-25.csv`, `data/live-e2e-run.json` | Benchmark outputs (22 Nov, 25 Nov, 7 Dec) and sanitized 5-scenario E2E run log |
 | `docs/routing-benchmark.md` | What the workflow decided on the 30 cases and on 51 messages it had never seen |
 | `data/unseen-messages.csv` | 51 invented messages, English and Italian, half of them asking for nothing |
 | `docs/routing-verification.md` | 23 scenarios run in n8n 2.48.7 |

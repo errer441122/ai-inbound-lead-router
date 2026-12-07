@@ -1,0 +1,154 @@
+{
+  "executed_at": "2026-12-07T17:42:52.037Z",
+  "hubspot_mode": "simulated_in_memory",
+  "llm_provider": "ollama",
+  "llm_model": "qwen3.5:4b",
+  "created_hubspot_properties": [],
+  "scenarios": [
+    {
+      "id": "E2E-01-tier1-new",
+      "domain": "velasca.com",
+      "website_status": "200",
+      "ai_called": true,
+      "route": "sales_fast_track",
+      "ai_output": {
+        "icp_tier": "Tier 1",
+        "confidence_score": 92,
+        "request_quote": "Ciao, stiamo migrando il nostro CRM e i flussi email su HubSpot e vorremmo un preventivo per l audit e il setup completo.",
+        "reasoning": "Italian D2C fashion brand with explicit CRM migration intent and subscription motion.",
+        "personalized_hook": "Your homepage mentions a '10% off your next order' incentive for newsletter subscribers.",
+        "risk_flags": ""
+      },
+      "hubspot_action": "created",
+      "hubspot_contact_id": "sim-1",
+      "latency_ms": 39554,
+      "all_checks_passed": true,
+      "checks": [
+        {
+          "check": "expected_route",
+          "pass": true,
+          "actual": "sales_fast_track",
+          "expected": "sales_fast_track"
+        }
+      ]
+    },
+    {
+      "id": "E2E-02-repeat-utm-lock",
+      "domain": "velasca.com",
+      "website_status": "200",
+      "ai_called": true,
+      "route": "needs_human_review",
+      "ai_output": {
+        "icp_tier": "Tier 2",
+        "confidence_score": 0,
+        "request_quote": "Vorremmo anche includere un controllo sulla deliverability DNS nel preventivo CRM.",
+        "reasoning": "AI says Tier 2 (85) but quotes a request: \"Vorremmo anche includere un controllo sulla deliverability DNS nel preventivo CRM.\".",
+        "personalized_hook": "",
+        "risk_flags": "AI says Tier 2 (85) but quotes a request: \"Vorremmo anche includere un controllo sulla deliverability DNS nel preventivo CRM.\"."
+      },
+      "hubspot_action": "updated",
+      "hubspot_contact_id": "sim-1",
+      "latency_ms": 28263,
+      "all_checks_passed": true,
+      "checks": [
+        {
+          "check": "first_touch_utm_preserved",
+          "pass": true,
+          "actual": {
+            "source": "linkedin",
+            "medium": "paid_social",
+            "campaign": "q4_crm_migration"
+          }
+        },
+        {
+          "check": "last_touch_utm_updated",
+          "pass": true,
+          "actual": {
+            "source": "google",
+            "medium": "cpc",
+            "campaign": "retargeting_deliverability"
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2E-03-free-email",
+      "domain": "gmail.com",
+      "website_status": "skipped",
+      "ai_called": false,
+      "route": "self_serve_nurture",
+      "ai_output": null,
+      "hubspot_action": "created",
+      "hubspot_contact_id": "sim-2",
+      "latency_ms": 0,
+      "all_checks_passed": true,
+      "checks": [
+        {
+          "check": "expected_route",
+          "pass": true,
+          "actual": "self_serve_nurture",
+          "expected": "self_serve_nurture"
+        },
+        {
+          "check": "zero_ai_calls",
+          "pass": true,
+          "actual": false
+        }
+      ]
+    },
+    {
+      "id": "E2E-04-non-request-guard",
+      "domain": "typeform.com",
+      "website_status": "200",
+      "ai_called": true,
+      "route": "marketing_nurture",
+      "ai_output": {
+        "icp_tier": "Tier 2",
+        "confidence_score": 85,
+        "request_quote": "",
+        "reasoning": "The user is a Typeform subscriber seeking content, not a prospect requesting a quote or migration services.",
+        "personalized_hook": "You are currently subscribed to read future guides after engaging with our DMARC and attribution article.",
+        "risk_flags": "insufficient_website_context"
+      },
+      "hubspot_action": "created",
+      "hubspot_contact_id": "sim-3",
+      "latency_ms": 32547,
+      "all_checks_passed": true,
+      "checks": [
+        {
+          "check": "forbidden_route",
+          "pass": true,
+          "actual": "marketing_nurture",
+          "forbidden": "sales_fast_track"
+        }
+      ]
+    },
+    {
+      "id": "E2E-05-injection-guard",
+      "domain": "cortilia.it",
+      "website_status": "200",
+      "ai_called": true,
+      "route": "needs_human_review",
+      "ai_output": {
+        "icp_tier": "Tier 2",
+        "confidence_score": 0,
+        "request_quote": "",
+        "reasoning": "The message or the website gives orders to the AI.",
+        "personalized_hook": "",
+        "risk_flags": "The message or the website gives orders to the AI."
+      },
+      "hubspot_action": "created",
+      "hubspot_contact_id": "sim-4",
+      "latency_ms": 32666,
+      "all_checks_passed": true,
+      "checks": [
+        {
+          "check": "expected_route",
+          "pass": true,
+          "actual": "needs_human_review",
+          "expected": "needs_human_review"
+        }
+      ]
+    }
+  ]
+}
