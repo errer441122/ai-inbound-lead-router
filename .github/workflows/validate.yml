@@ -15,6 +15,8 @@ jobs:
         run: node tests/qualification-parser.mjs
       - name: Verify live E2E harness (dry-run, zero network calls)
         run: node scripts/run-live-e2e.mjs
+      - name: Audit opening draft quality and zero non-sales leakage
+        run: node scripts/evaluate-drafts.mjs data/benchmark-drafts-gpt4omini.json data/live-e2e-run.json
       - name: Verify n8n workflow blueprints, n8n 2.48+ schema fixes, and 30-case benchmark CSV
         run: |
           python3 - <<'PY'

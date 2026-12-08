@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-// node tests/routing-benchmark.mjs           the 30 cases, with their real homepages
-// node tests/routing-benchmark.mjs unseen    the messages in data/unseen-messages.csv, with one made-up homepage
-const model = 'qwen3.5:4b';
+// node tests/routing-benchmark.mjs                              30 cases on local Ollama (qwen3.5:4b)
+// node tests/routing-benchmark.mjs --provider openai            30 cases on OpenAI (gpt-4o-mini)
+// node tests/routing-benchmark.mjs unseen --provider openai     51 unseen messages on OpenAI
+// Optional: --json data/benchmark-drafts.json                   save full draft + context JSON for QA
+function loadDotEnv(url) {
+  if (!existsSync(url)) return;
+  for (const raw of readFileSync(url, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || !line.includes('=')) continue;
+    const eq = line.indexOf('=');
+    const key = line.slice(0, eq).trim();
+    const val = line.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+    if (key && !(key in process.env)) process.env[key] = val;
+  }
+}
+loadDotEnv(new URL('../.env', import.meta.url));
+
+const args = process.argv.slice(2);
+const mode = args.includes('unseen') ? 'unseen' : '30';
+const provIdx = args.indexOf('--provider');
+const provider = (provIdx !== -1 ? args[provIdx + 1] : 'ollama').toLowerCase();
+const jsonIdx = args.indexOf('--json');
+const jsonOutPath = jsonIdx !== -1 ? args[jsonIdx + 1] : '';
+const model = provider === 'openai'
+  ? (process.env.OPENAI_MODEL || 'gpt-4o-mini')
+  : provider === 'claude'
+    ? (process.env.CLAUDE_MODEL || 'claude-haiku-4-5')
+    : (process.env.OLLAMA_MODEL || 'qwen3.5:4b');
 const workflow = JSON.parse(readFileSync(new URL('../workflows/ai-inbound-lead-router.n8n.json', import.meta.url), 'utf8'));
 const nodes = new Map(workflow.nodes.map(node => [node.name, node.parameters]));
 const website = 'HTTP: Fetch Public Homepage Context';
@@ -78,6 +103,24 @@ async function fetchPage(domain, inputType) {
 }
 
 async function qualify(messages, temperature) {
+  if (provider === 'openai') {
+    const key = process.env.OPENAI_API_KEY;
+    assert.ok(key, 'OPENAI_API_KEY is required when --provider openai');
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        temperature,
+        seed: 42,
+        response_format: { type: 'json_object' },
+        messages,
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    assert.ok(response.ok, `OpenAI returned HTTP ${response.status}`);
+    return await response.json();
+  }
   const response = await fetch('http://127.0.0.1:11434/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -137,15 +180,24 @@ async function decide(lead, page) {
     ai_tier: model.icp_tier ?? '',
     ai_confidence: model.confidence_score ?? '',
     request_quote: model.request_quote ?? '',
+    _draft: {
+      domain: lead.domain,
+      message: lead.message,
+      homepage_excerpt: hasPage ? excerpt : '',
+      personalized_hook: answer.personalized_hook ?? '',
+      reasoning: answer.reasoning ?? '',
+    },
   };
 }
 
 const results = [];
-if (process.argv[2] === 'unseen') {
+const draftRecords = [];
+if (mode === 'unseen') {
   const page = { status: 'fixture:200', data: '<title>Acme</title><p>Acme sells subscription software and products to companies and consumers in Europe.</p>' };
   for (const row of readCsv('../data/unseen-messages.csv')) {
-    const { website_status, excerpt_sha256, ai_called, ...decision } = await decide({ domain: 'acme.example', message: row.message }, page);
+    const { website_status, excerpt_sha256, ai_called, _draft, ...decision } = await decide({ domain: 'acme.example', message: row.message }, page);
     results.push({ id: row.id, language: row.language, asks_for_work: row.asks_for_work, ...decision });
+    draftRecords.push({ id: row.id, language: row.language, expected_route: row.asks_for_work === 'yes' ? sales : nurture, workflow_route: decision.workflow_route, ai_tier: decision.ai_tier, ..._draft });
     console.error(`${row.id} ${row.asks_for_work} ${decision.word_rules_route} ${decision.workflow_route}`);
   }
   for (const field of ['word_rules_route', 'score_only_route', 'workflow_route']) {
@@ -164,8 +216,9 @@ if (process.argv[2] === 'unseen') {
     return isPersonal({}, context) ? { status: 'skipped' } : fetchPage(domain, sample_test_input_type);
   }));
   for (const [index, row] of cases.entries()) {
-    const decision = await decide({ domain: row.domain, message: row.sample_inbound_intent }, pages[index]);
+    const { _draft, ...decision } = await decide({ domain: row.domain, message: row.sample_inbound_intent }, pages[index]);
     results.push({ case_id: row.case_id, expected_route: row.expected_route, ...decision });
+    draftRecords.push({ case_id: row.case_id, company: row.company, expected_route: row.expected_route, workflow_route: decision.workflow_route, ai_tier: decision.ai_tier, ..._draft });
     console.error(`${row.case_id} ${decision.website_status} ${decision.word_rules_route} ${decision.workflow_route}`);
   }
   for (const field of ['word_rules_route', 'score_only_route', 'workflow_route']) {
@@ -177,6 +230,11 @@ if (process.argv[2] === 'unseen') {
       exactMatches: results.filter(row => row[field] === row.expected_route).length,
     }));
   }
+}
+
+if (jsonOutPath) {
+  writeFileSync(jsonOutPath, JSON.stringify({ executed_at: new Date().toISOString(), provider, model, mode, records: draftRecords }, null, 2) + '\n', 'utf8');
+  console.error(`Wrote draft records -> ${jsonOutPath}`);
 }
 
 const csv = value => /[",\n]/.test(String(value)) ? `"${String(value).replaceAll('"', '""')}"` : value;

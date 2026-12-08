@@ -1,6 +1,6 @@
 # What the workflow decided, measured
 
-> Invented messages read by a small local model (`qwen3.5:4b`). HubSpot, Slack, `gpt-4o-mini` and `gemini-2.5-flash` were not run.
+> Invented messages tested on both a small local model (`qwen3.5:4b`) and cloud OpenAI (`gpt-4o-mini`). On 8 December 2026, the 5 E2E scenarios also ran live against a real HubSpot Free CRM account with `gpt-4o-mini` (`--live --cleanup`, 5/5 passed). Slack webhook delivery is wired in `scripts/run-live-e2e.mjs` (`SLACK_WEBHOOK_URL`) but not connected to a live workspace yet; Gemini and Claude have not been run.
 
 ## In short
 
@@ -19,24 +19,29 @@
 
 *Score only* is the same answer of the model, judged as the workflow did before the fix. One row per message: [`unseen-2026-11-25.csv`](../data/unseen-2026-11-25.csv).
 
-| 30 test cases | 22 Nov, before | 25 Nov, score only | 25 Nov, quote guard | **07 Dec, full rubric + HTML strip** |
+| 30 test cases | 22 Nov (`4B`, before) | 25 Nov (`4B`, quote guard) | 07 Dec (`4B`, rubric v1) | **08 Dec (`gpt-4o-mini`, rubric v2)** |
 | --- | ---: | ---: | ---: | ---: |
-| 15 requests: alert to Sales | 5 | 5 | 5 | **3** |
-| 15 requests: **lost in nurture** | 3 | 3 | 0 | **7** |
-| 15 other cases: alert to Sales by mistake | 2 | 0 | 0 | **0** *(2 blocked by quote guard)* |
-| 10 Tier 2 non-requests: auto-routed to nurture | 2 | 1 | 0 | **5** |
-| All 30: read by a person | 17 | 18 | 21 | **11** |
-| Exact route matches (of 30) | 10 | 10 | 11 | **12** |
+| 15 requests: alert to Sales | 5 | 5 | 3 | **14** *(100% of reachable)* |
+| 15 requests: **lost in nurture** | 3 | 0 | 7 | **0** |
+| 15 other cases: alert to Sales by mistake | 2 | 0 | 0 | **0** |
+| 10 Tier 2 non-requests: auto-routed to nurture | 2 | 0 | 5 | **4** |
+| All 30: read by a person | 17 | 21 | 11 | **9** |
+| Exact route matches (of 30) | 10 | 11 | 12 | **23** |
 
-One row per case: [22 November](../data/routing-2026-11-22.csv), [25 November](../data/routing-2026-11-25.csv), [7 December](../data/routing-2026-12-07.csv).
+One row per case: [22 November (`qwen3.5:4b`)](../data/routing-2026-11-22.csv), [25 November (`qwen3.5:4b`)](../data/routing-2026-11-25.csv), [7 December (`qwen3.5:4b`)](../data/routing-2026-12-07.csv), **[8 December (`gpt-4o-mini`)](../data/routing-2026-12-08-gpt4omini.csv)**. Opening draft (`personalized_hook`) quality evaluation: [`docs/draft-quality-evaluation.md`](draft-quality-evaluation.md).
 
-4. **7 December, what the prompt & HTML fixes actually changed on `qwen3.5:4b`.** Embedding the full Tier 1/2/3 ICP rubric into the workflow JSON and stripping `<script>`/`<style>` blocks before slicing homepage copy had a real, measurable trade-off on this small 4B model:
-   - **What got much better:** Human review dropped nearly in half (**21 → 11 of 30**, 70% → 37%), half of the Tier 2 non-requests now auto-route cleanly to `marketing_nurture` (**0 → 5 of 10**), `0/30` false Sales alerts held (the Code-node `request_quote` guard stopped 2 `Tier 1 / 95` hallucinations on Satispay and Bending Spoons), and on realistic full-sentence form submissions (`data/live-e2e-run.json`) all **5/5 E2E scenarios passed** (including a factual homepage hook pulled from live `velasca.com` copy).
-   - **What regressed on 4B:** `salesLostInNurture` rose from `0 → 7` on the 30-case file because several benchmark rows (`06, 07, 09, 11, 12, 13, 15`) use short topic headlines without an explicit request verb (*"Improving HubSpot MQL-to-SQL routing speed..."*) and belong to fintech/proptech/accounting SaaS (`Qonto`, `Pennylane`, `Fatture in Cloud`, `Casavo`), which the 4B model conservatively graded `Tier 2/3` with `request_quote: ""`. This is a genuine model-capacity limit of a 4B local model; the next validation step is re-running the exact same harness with `gemini-2.5-flash` or `claude-haiku-4-5`.
+4. **7 December (`qwen3.5:4b`) vs 8 December (`gpt-4o-mini` + short-request rubric fix).**
+   - On 7 December, embedding the first ICP rubric into `qwen3.5:4b` cut human review (21 → 11) but caused `salesLostInNurture` to jump to **7/15** on concise topic-headline B2B/fintech/proptech requests (`06, 07, 09, 11, 12, 13, 15`).
+   - On 8 December, we updated Node 7's rubric to explicitly classify concise operational project headlines from European B2B SaaS / fintech / proptech / D2C teams as Tier 1 (while keeping passive downloads, webinars, newsletters, and exploratory reading in Tier 2), tightened Node 8 to strip `personalized_hook` whenever `confidence_score < 80`, and ran the full 30-case suite on **`gpt-4o-mini`**:
+     - **0 / 15 Tier 1 requests lost in nurture** (down from 7/15 on 4B).
+     - **14 / 14 reachable Tier 1 requests alerted Sales directly** (Case `10 Holded` hit a live network `fetch-error` and routed safely to `needs_human_review`).
+     - **0 / 15 false Sales alerts** and **23 / 30 exact route matches** (up from 12/30 on 4B), with manual review reduced to **9 / 30**.
+   - On the same day, the 5-scenario E2E harness (`scripts/run-live-e2e.mjs --live --cleanup --provider openai`) ran against a **real HubSpot Free CRM account + `gpt-4o-mini`**: **5/5 passed** (`data/live-e2e-run.json`), verifying real contact creation, `idProperty=email` repeat lookup, first-touch UTM preservation, last-touch UTM updates, prompt-injection hold, and cleanup of all 4 synthetic contacts.
+   - Automated opening draft evaluation (`scripts/evaluate-drafts.mjs`, documented in [`docs/draft-quality-evaluation.md`](draft-quality-evaluation.md)) confirmed **20/20 zero non-sales draft leaks**, **15/15 grounded second-person openers with zero clichés/hallucinated metrics**, and surfaced one real cross-lingual issue: 6/15 English headline requests whose live homepages served geo-localized Italian HTML produced Italian drafts.
 
 ## What it costs
 
-A person reads 39 of the 51 unseen messages (25 Nov run) and **11 of the 30 benchmark cases** after the 7 Dec rubric + HTML-cleaning update (down from 21/30 on 25 Nov). However, cutting human review on a 4B local model came at the cost of lower recall on headline-only Tier 1 messages (7/15 routed to nurture). The next test is the same files with the cloud models the workflow is built for (`gemini-2.5-flash`, `claude-haiku-4-5`, or `gpt-4o-mini`).
+A person reads **9 of the 30 benchmark cases** on `gpt-4o-mini` (down from 21/30 on 25 Nov and 11/30 on 7 Dec `qwen3.5:4b`), while alerting Sales on all 14 reachable Tier 1 requests with 0 lost in nurture and 0 false Sales alerts.
 
 ## Where it stops
 
@@ -58,8 +63,8 @@ A person reads 39 of the 51 unseen messages (25 Nov run) and **11 of the 30 benc
 ## Reproduce
 
 ```sh
-node tests/routing-benchmark.mjs > rerun-30.csv
-node tests/routing-benchmark.mjs unseen > rerun-unseen.csv
+node tests/routing-benchmark.mjs --provider openai --json data/benchmark-drafts-gpt4omini.json > rerun-30-gpt4omini.csv
+node scripts/evaluate-drafts.mjs data/benchmark-drafts-gpt4omini.json data/live-e2e-run.json
 node tests/qualification-parser.mjs
 ```
 

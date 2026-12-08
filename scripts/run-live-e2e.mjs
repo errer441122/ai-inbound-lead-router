@@ -23,6 +23,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const LIVE = process.argv.includes('--live');
 const CLEANUP = process.argv.includes('--cleanup');
+const providerIdx = process.argv.indexOf('--provider');
+const CLI_PROVIDER = providerIdx !== -1 ? (process.argv[providerIdx + 1] || '').toLowerCase() : '';
 
 function loadDotEnv(filePath) {
   if (!existsSync(filePath)) return;
@@ -162,7 +164,7 @@ const SECRET_RE = /(AIza[0-9A-Za-z_-]{20,}|sk-ant-[0-9A-Za-z_-]{15,}|sk-[0-9A-Za
 const redact = (s) => String(s || '').replace(SECRET_RE, '[REDACTED]');
 
 async function callLiveLLM(payload) {
-  const provider = (process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai')).toLowerCase();
+  const provider = (CLI_PROVIDER || process.env.LLM_PROVIDER || (process.env.OPENAI_API_KEY ? 'openai' : process.env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
   if (provider === 'gemini') {
     const key = process.env.GEMINI_API_KEY;
     assert.ok(key, 'GEMINI_API_KEY is required when LLM_PROVIDER=gemini');
@@ -352,7 +354,7 @@ async function main() {
     ? `HubSpot LIVE mode: properties verified (${createdProps.length} created).`
     : 'HubSpot SIMULATED in-memory mode (set HUBSPOT_ACCESS_TOKEN to also write to HubSpot CRM).');
 
-  const resolvedProvider = (process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai')).toLowerCase();
+  const resolvedProvider = (CLI_PROVIDER || process.env.LLM_PROVIDER || (process.env.OPENAI_API_KEY ? 'openai' : process.env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
   const resolvedModel = resolvedProvider === 'gemini'
     ? (process.env.GEMINI_MODEL || 'gemini-2.5-flash')
     : (resolvedProvider === 'claude' || resolvedProvider === 'anthropic')
@@ -361,9 +363,23 @@ async function main() {
         ? (process.env.OLLAMA_MODEL || 'qwen3.5:4b')
         : (process.env.OPENAI_MODEL || 'gpt-4o-mini');
 
+  const slackWebhook = process.env.SLACK_WEBHOOK_URL || '';
+  const sendSlackAlert = async (lead, parsedOut, routeName) => {
+    if (!slackWebhook) return { mode: 'not_configured', delivered: false };
+    const text = `[E2E Live Test] ${routeName} | ${lead.domain} | Tier: ${parsedOut?.icp_tier || 'n/a'} (${parsedOut?.confidence_score ?? 0}%) | Hook: ${parsedOut?.personalized_hook || '(none)'}`;
+    const res = await fetch(slackWebhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }),
+      signal: AbortSignal.timeout(10000),
+    });
+    return { mode: 'live_webhook', delivered: res.ok, http_status: res.status };
+  };
+
   const report = {
     executed_at: new Date().toISOString(),
     hubspot_mode: liveHubSpot ? 'live_hubspot_v3' : 'simulated_in_memory',
+    slack_mode: slackWebhook ? 'live_webhook' : 'not_configured',
     llm_provider: resolvedProvider,
     llm_model: resolvedModel,
     created_hubspot_properties: createdProps,
@@ -385,6 +401,7 @@ async function main() {
     let parsed = null;
     let writeProps = {};
     let websiteStatus = 'skipped';
+    let homepageExcerpt = '';
 
     if (owned) {
       route = 'owned_refresh_last_touch';
@@ -410,6 +427,7 @@ async function main() {
       websiteStatus = String(page.status);
       const context = (name) => ({ item: { json: name.startsWith('Normalize') ? lead : page } });
       const payload = JSON.parse(buildAiBody(page, context));
+      homepageExcerpt = JSON.parse(payload.messages[1].content).homepage_excerpt || '';
       const llm = await callLiveLLM(payload);
       aiCalled = true;
       parsed = parseAi(llm.response, context).json;
@@ -433,6 +451,9 @@ async function main() {
 
     const upsert = await upsertContact(lead.email, writeProps, existing?.id);
     if (upsert.contact?.id) createdContactIds.add(upsert.contact.id);
+    const slackResult = route === 'sales_fast_track'
+      ? await sendSlackAlert(lead, parsed, route)
+      : { mode: slackWebhook ? 'live_webhook' : 'not_configured', delivered: false, skipped_non_sales: true };
 
     // Read back from HubSpot (or in-memory CRM state) to verify persisted state
     const after = await searchContact(lead.email);
@@ -464,6 +485,9 @@ async function main() {
       ai_output: parsed,
       hubspot_action: upsert.action,
       hubspot_contact_id: upsert.contact?.id || null,
+      slack: slackResult,
+      message: lead.message,
+      homepage_excerpt: homepageExcerpt,
       latency_ms: Date.now() - t0,
       all_checks_passed: checks.every(c => c.pass),
       checks,
