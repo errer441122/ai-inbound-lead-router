@@ -29,7 +29,7 @@ const UNSUPPORTED_ROI = /(\+\s*\d{2,3}\s*%|\b\d{2,3}\s*%\s*(increase|lift|boost|
 
 const ITALIAN_MARKERS = /\b(ciao|salve|buongiorno|stiamo|vorremmo|abbiamo|nostro|nostra|vostro|vostra|vostri|vostre|preventivo|flusso|flussi|clienti|grazie|migrazione|per|con|della|delle|degli|sul|sulla|questo|questa|visto|vedere|possiamo|aiutarvi|ottimizzare|gestire|supportarvi|nel|nella)\b/gi;
 const ENGLISH_MARKERS = /\b(looking|need|improving|auditing|reducing|standardizing|automating|evaluating|workflow|subscription|migration|your|with|for|across|teams|help|would|from|the|their|noticed|saw|given)\b/gi;
-const THIRD_PERSON_BIO = /^[A-Z][\w.& -]{1,28}\s+(offers|specializes in|provides|is a|is known for|is trusted by|serves|delivers)\b/;
+const THIRD_PERSON_BIO = /^(?!I\b|We\b|Your\b|You\b)[A-Z][\w.&-]{1,24}(?:\s+[A-Z][\w.&-]{1,20})?\s+(offers|specializes in|provides|is a|is known for|is trusted by|serves|delivers)\b/;
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'that', 'this', 'your', 'our', 'their', 'into', 'across', 'about', 'have', 'will', 'can', 'are', 'you', 'how', 'when', 'more', 'most', 'only',
