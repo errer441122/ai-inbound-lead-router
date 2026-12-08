@@ -8,7 +8,7 @@ A visual **n8n + HubSpot + LLM** workflow that turns raw inbound form submission
 
 [![The walkthrough page: seven example leads and the n8n workflow drawn from its own file](assets/page.png)](https://errer441122.github.io/ai-inbound-lead-router/)
 
-> **What is real and what is a test:** the workflow is an importable n8n blueprint for HubSpot Free CRM (Private App), OpenAI (`gpt-4o-mini`) or Google Gemini (`gemini-2.5-flash`), and Slack (`#inbound-tier1-leads`, `#martech-alerts`). The 30 test cases pair real public company domains with **invented** inbound messages. They and 51 more invented messages were run through the workflow's own prompt, parser and gates with a small local model ([results](docs/routing-benchmark.md)). HubSpot, Slack and the two cloud models have not been run. The leads on the walkthrough page are examples. No private customer data is used.
+> **What is real and what is a test:** the workflow is an importable n8n blueprint for HubSpot Free CRM (Private App), OpenAI (`gpt-4o-mini`) or Google Gemini (`gemini-2.5-flash`), and Slack (`#inbound-tier1-leads`, `#martech-alerts`). The 30 test cases pair real public company domains with **invented** inbound messages. They and 51 more invented messages were run through the workflow's own prompt, parser and gates with a small local model ([results](docs/routing-benchmark.md)). On 8 December 2026 the 5 end-to-end scenarios also ran against a real HubSpot test account with `gpt-4o-mini`: 5 of 5 passed ([run log](data/live-e2e-run.json)). Slack and Gemini have not been run. The leads on the walkthrough page are examples. No private customer data is used.
 
 ---
 
@@ -73,7 +73,7 @@ Test matrix: [`data/real-companies-benchmark.csv`](data/real-companies-benchmark
 - **25 real European D2C & B2B SaaS public domains** (*Velasca, Cortilia, Tannico, Gymshark, Huel, Factorial, Qonto, Brevo, Typeform, Holded, Pipedrive, Fatture in Cloud, Pennylane, Scalapay, Casavo, Satispay, Bending Spoons, Subito, Vinted, Too Good To Go, Klarna, N26, Revolut, Wise, Zalando*). The runs fetched their real homepages; the inbound messages are **invented** test inputs, not enquiries from these companies.
 - **3 personal free-email cases** (`gmail.com`, `libero.it`, `outlook.com`) that should never reach the AI.
 - **2 failure / low-confidence cases** that should land in `needs_human_review`.
-- **Results** ([details](docs/routing-benchmark.md), one row per decision in `data/`), with a small local model (`qwen3.5:4b`): **0 of 30 sent to Sales by mistake** across both post-fix runs (2 before the quote guard). On the 7 December re-run (after embedding the full Tier 1/2/3 rubric and stripping `<script>`/`<style>` HTML), human review dropped from **21 → 11 of 30** and Tier 2 auto-nurture rose from **0 → 5 of 10**, while exposing a 4B recall trade-off on short headline-only requests (7/15 routed to nurture). On realistic full-sentence E2E scenarios ([`data/live-e2e-run.json`](data/live-e2e-run.json), local `qwen3.5:4b` + in-memory CRM state), **5 of 5 scenarios passed** (including live homepage hook extraction and first-touch UTM immutability). HubSpot live API, Slack and cloud models (`gpt-4o-mini`, `gemini-2.5-flash`, `claude-haiku-4-5`) are supported by the harness and ready to run once keys are set in `.env`.
+- **Results** ([details](docs/routing-benchmark.md), one row per decision in `data/`), with a small local model (`qwen3.5:4b`): **0 of 30 sent to Sales by mistake** across both post-fix runs (2 before the quote guard). On the 7 December re-run (after embedding the full Tier 1/2/3 rubric and stripping `<script>`/`<style>` HTML), human review dropped from **21 → 11 of 30** and Tier 2 auto-nurture rose from **0 → 5 of 10**, while exposing a 4B recall trade-off on short headline-only requests (7/15 routed to nurture). On 8 December 2026 the 5 full-sentence end-to-end scenarios ran against a **real HubSpot test account with `gpt-4o-mini`** ([`data/live-e2e-run.json`](data/live-e2e-run.json)): **5 of 5 passed**, including first-touch UTMs read back unchanged from HubSpot. In one scenario the model quoted a blog sign-up as a request for work; the guard sent it to a person, not to Sales. Slack, `gemini-2.5-flash` and `claude-haiku-4-5` have not been run. The 7 December run with the local model and an in-memory CRM is in the git history.
 - **Estimated API unit cost:** ~€0.001–€0.002 per corporate lead (~€1–€2 per 1,000 leads on `gpt-4o-mini` / `gemini-2.5-flash` list prices).
 
 ---
@@ -93,6 +93,8 @@ node scripts/run-live-e2e.mjs --live --cleanup
 
 The live run automatically ensures the 11 custom HubSpot contact properties exist, writes and reads back each contact to verify persisted UTM/routing fields, and saves a sanitized execution log to `data/live-e2e-run.json`.
 
+**Run on 8 December 2026:** a free HubSpot test account (EU data centre) and `gpt-4o-mini`. 5 of 5 scenarios passed; the 4 test contacts were deleted afterwards, while the 11 custom properties and 3 companies that HubSpot created on its own from the test domains stayed in the test account. New HubSpot accounts no longer offer private apps: the token came from a **Service Key** (Development → Keys → Service Keys) with the four contact read/write scopes, used the same way.
+
 ## Quick Import & Walkthrough
 
 1. Open n8n (local via `npx n8n` or cloud) → **Workflows → Import from File** → import [`workflows/ai-inbound-lead-router.n8n.json`](workflows/ai-inbound-lead-router.n8n.json) and [`workflows/error-notifier.n8n.json`](workflows/error-notifier.n8n.json).
@@ -110,7 +112,7 @@ The live run automatically ensures the 11 custom HubSpot contact properties exis
 | `docs/field-ownership-matrix.md` | CRM overwrite & First-Touch / Last-Touch UTM governance rules |
 | `docs/sop-inbound-lead-routing.md` | 10-minute setup & daily/monthly Operations SOP |
 | `data/real-companies-benchmark.csv` | 30 test cases: real company domains, invented messages, expected routes |
-| `data/routing-*.csv`, `data/unseen-2026-11-25.csv`, `data/live-e2e-run.json` | Benchmark outputs (22 Nov, 25 Nov, 7 Dec) and sanitized 5-scenario E2E run log |
+| `data/routing-*.csv`, `data/unseen-2026-11-25.csv`, `data/live-e2e-run.json` | Benchmark outputs (22 Nov, 25 Nov, 7 Dec) and the sanitized log of the 8 Dec end-to-end run (real HubSpot, `gpt-4o-mini`) |
 | `docs/routing-benchmark.md` | What the workflow decided on the 30 cases and on 51 messages it had never seen |
 | `data/unseen-messages.csv` | 51 invented messages, English and Italian, half of them asking for nothing |
 | `docs/routing-verification.md` | 23 scenarios run in n8n 2.48.7 |

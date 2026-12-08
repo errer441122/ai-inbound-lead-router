@@ -283,20 +283,17 @@ async function ensureHubSpotProperties() {
 }
 
 async function hsSearchByEmail(email) {
-  const res = await hsFetch('/crm/v3/objects/contacts/search', {
-    method: 'POST',
-    body: JSON.stringify({
-      filterGroups: [{ filters: [{ propertyName: 'email', operator: 'EQ', value: email }] }],
-      properties: [
-        'email', 'first_touch_utm_source', 'first_touch_utm_medium', 'first_touch_utm_campaign',
-        'last_touch_utm_source', 'last_touch_utm_medium', 'last_touch_utm_campaign',
-        'lifecyclestage', 'hubspot_owner_id', 'icp_tier', 'routing_status',
-      ],
-      limit: 1,
-    }),
-  });
-  if (!res.ok) throw new Error(`HubSpot search failed (${res.status}): ${res.text.slice(0, 250)}`);
-  return res.json?.results?.[0] || null;
+  const props = [
+    'email', 'first_touch_utm_source', 'first_touch_utm_medium', 'first_touch_utm_campaign',
+    'last_touch_utm_source', 'last_touch_utm_medium', 'last_touch_utm_campaign',
+    'lifecyclestage', 'hubspot_owner_id', 'icp_tier', 'routing_status',
+    'ai_confidence_score', 'ai_icp_reasoning', 'ai_personalized_hook',
+  ].join(',');
+  // Direct idProperty=email lookup is strongly consistent (avoids Search API indexing lag between E2E-01 and E2E-02)
+  const res = await hsFetch(`/crm/v3/objects/contacts/${encodeURIComponent(email)}?idProperty=email&properties=${encodeURIComponent(props)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HubSpot lookup failed (${res.status}): ${res.text.slice(0, 250)}`);
+  return res.json || null;
 }
 
 async function hsUpsertContact(email, properties, existingId) {
