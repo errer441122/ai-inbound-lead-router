@@ -203,6 +203,10 @@ footer { margin-top: 96px; border-top: 1px solid var(--line); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; padding-top: 26px; padding-bottom: 40px; font-size: 14px; color: var(--muted); }
 footer .who { color: var(--ink); font-weight: 600; margin-right: auto; }
 footer a { color: var(--ink-2); text-decoration: none; }
+.privacy { flex-basis: 100%; font-size: 13.5px; }
+.privacy summary { cursor: pointer; width: max-content; }
+.privacy p { margin: 8px 0 0; max-width: 80ch; }
+.privacy a { text-decoration: underline; }
 footer a:hover { color: var(--accent); }
 
 @media (max-width: 1000px) {
@@ -346,6 +350,7 @@ footer a:hover { color: var(--accent); }
   <a href="https://errer441122.github.io/sender-domain-health/" data-i18n="nav_qa">Domain health</a>
   <a href="https://github.com/errer441122">GitHub</a>
   <a href="https://www.linkedin.com/in/riccardo-capanna-039a43415/">LinkedIn</a>
+  <details class="privacy"><summary>Privacy</summary><div data-i18n-html="privacy"><p>No cookies, no analytics, no ads: I receive no data about visitors. The page is hosted on GitHub Pages, so when you open it GitHub (GitHub, Inc.) receives your IP address and stores it for security, as <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">GitHub explains</a>; some of the page's files load from raw.githubusercontent.com, also GitHub.</p><p>If you choose a language (with the EN/IT buttons or a link), the choice is saved only in your browser (localStorage, <code>portfolio_lang</code>); clearing this site's data deletes it.</p><p>Legal basis: legitimate interest in showing this portfolio (GDPR Art. 6(1)(f)). Questions: <a href="https://www.linkedin.com/in/riccardo-capanna-039a43415/">LinkedIn</a>. You can also complain to your data protection authority (in Italy, the <a href="https://www.garanteprivacy.it/">Garante</a>). Updated 12 December 2026.</p></div></details>
 </div></footer>
 
 <script>
@@ -355,6 +360,7 @@ const BASE = location.hostname.endsWith("github.io")
 
 const I18N = {
   en: {
+    privacy: `<p>No cookies, no analytics, no ads: I receive no data about visitors. The page is hosted on GitHub Pages, so when you open it GitHub (GitHub, Inc.) receives your IP address and stores it for security, as <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">GitHub explains</a>; some of the page's files load from raw.githubusercontent.com, also GitHub.</p><p>If you choose a language (with the EN/IT buttons or a link), the choice is saved only in your browser (localStorage, <code>portfolio_lang</code>); clearing this site's data deletes it.</p><p>Legal basis: legitimate interest in showing this portfolio (GDPR Art. 6(1)(f)). Questions: <a href="https://www.linkedin.com/in/riccardo-capanna-039a43415/">LinkedIn</a>. You can also complain to your data protection authority (in Italy, the <a href="https://www.garanteprivacy.it/">Garante</a>). Updated 12 December 2026.</p>`,
     page_title: "AI Inbound Lead Router: interactive walkthrough",
     nav_geo: "GEO audit", nav_qa: "Domain health", nav_repo: "GitHub repo",
     hero_eyebrow: "automated lead sorting · n8n + HubSpot + AI",
@@ -419,6 +425,7 @@ const I18N = {
     ],
   },
   it: {
+    privacy: `<p>Niente cookie, statistiche o pubblicità: io non ricevo dati su chi visita. La pagina è ospitata su GitHub Pages, quindi quando la apri GitHub (GitHub, Inc.) riceve il tuo indirizzo IP e lo conserva per sicurezza, come <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">spiega GitHub</a>; alcuni file della pagina arrivano da raw.githubusercontent.com, sempre GitHub.</p><p>Se scegli una lingua (con i pulsanti EN/IT o da un link), la scelta resta salvata solo nel tuo browser (localStorage, <code>portfolio_lang</code>); la cancelli eliminando i dati di questo sito.</p><p>Base giuridica: legittimo interesse a mostrare questo portfolio (art. 6, par. 1, lett. f GDPR). Domande: <a href="https://www.linkedin.com/in/riccardo-capanna-039a43415/">LinkedIn</a>. Puoi anche presentare reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a>. Aggiornata il 12 dicembre 2026.</p>`,
     page_title: "AI Inbound Lead Router: guida interattiva",
     nav_geo: "Audit GEO", nav_qa: "Controllo domini", nav_repo: "Repo GitHub",
     hero_eyebrow: "smistamento automatico lead · n8n + HubSpot + AI",
